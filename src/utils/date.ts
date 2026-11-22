@@ -1,5 +1,7 @@
 const pad = (n: number) => String(n).padStart(2, '0')
 
+const weekdayNames = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']
+
 // Datum als "YYYY-MM-DD", offsetDays = Tage ab heute
 export function isoDate(offsetDays = 0): string {
   const d = new Date()
@@ -24,12 +26,19 @@ export function todayLong(): string {
   })
 }
 
+// "2026-11-22" -> "So"
+export function weekdayShort(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (!match) return ''
+  const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  return weekdayNames[day.getDay()] ?? ''
+}
+
 // Wochentags-Kürzel der letzten sieben Tage, der letzte ist heute
 export function lastSevenDayLabels(): string[] {
-  const names = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date()
     d.setDate(d.getDate() - (6 - i))
-    return names[d.getDay()] ?? ''
+    return weekdayNames[d.getDay()] ?? ''
   })
 }

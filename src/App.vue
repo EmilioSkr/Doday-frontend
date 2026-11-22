@@ -12,6 +12,7 @@ import { RouterLink, RouterView } from 'vue-router'
         <RouterLink to="/" class="nav-link">Dashboard</RouterLink>
         <RouterLink to="/tasks" class="nav-link">Aufgaben</RouterLink>
         <RouterLink to="/habits" class="nav-link">Gewohnheiten</RouterLink>
+        <RouterLink to="/settings" class="nav-link">Einstellungen</RouterLink>
       </div>
     </nav>
 

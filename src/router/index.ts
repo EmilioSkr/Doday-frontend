@@ -20,6 +20,11 @@ const router = createRouter({
       name: 'habits',
       component: () => import('../views/HabitView.vue'),
     },
+    {
+      path: '/settings',
+      name: 'settings',
+      component: () => import('../views/SettingsView.vue'),
+    },
   ],
 })
 

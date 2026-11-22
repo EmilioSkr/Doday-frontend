@@ -9,7 +9,7 @@ import TaskList from '@/components/TaskList.vue'
 import { useHabits } from '@/composables/useHabits'
 import { useTasks } from '@/composables/useTasks'
 import { quotes } from '@/data/quotes'
-import { lastSevenDayLabels, todayLong } from '@/utils/date'
+import { lastSevenDayLabels, todayLong, weekdayShort } from '@/utils/date'
 import { pickQuote } from '@/utils/quotes'
 
 const {
@@ -24,13 +24,14 @@ const {
   habits,
   total,
   doneCount,
-  allDone,
   percent,
   streak,
   longestStreak,
+  week,
   hint,
   loading: habitsLoading,
   error: habitsError,
+  streakError,
   loadHabits,
   toggleHabit,
 } = useHabits()
@@ -39,7 +40,13 @@ onMounted(() => {
   void Promise.all([loadTasks(), loadHabits()])
 })
 
-const labels = lastSevenDayLabels()
+// Die sieben Kreise kommen vom Backend. Solange nichts geladen ist, zeigen sie leere Tage.
+const fallbackLabels = lastSevenDayLabels()
+const days = computed(() =>
+  week.value.length === 7
+    ? week.value.map((d) => ({ key: d.date, label: weekdayShort(d.date), on: d.flame }))
+    : fallbackLabels.map((label, i) => ({ key: String(i), label, on: false })),
+)
 const quoteOffset = ref(0)
 const quote = computed(() =>
   pickQuote(quotes, Math.floor(Date.now() / 86_400_000), quoteOffset.value),
@@ -54,6 +61,7 @@ function showNextQuote() {
   <section class="view">
     <p v-if="tasksError" role="alert" class="api-error">Aufgaben: {{ tasksError }}</p>
     <p v-if="habitsError" role="alert" class="api-error">Gewohnheiten: {{ habitsError }}</p>
+    <p v-if="streakError" role="alert" class="api-error">Streak: {{ streakError }}</p>
     <p v-if="tasksLoading || habitsLoading" role="status">Daten werden geladen …</p>
     <header>
       <p class="eyebrow">{{ todayLong() }}</p>
@@ -64,15 +72,19 @@ function showNextQuote() {
       <section class="flame-card">
         <p class="flame-title">Deine Flammen</p>
         <p class="streak">
-          <span class="streak-number">{{ streak }}</span> Tage in Folge
+          <span class="streak-number">{{ streak }}</span>
+          {{ streak === 1 ? 'Tag' : 'Tage' }} in Folge
         </p>
         <div class="days" aria-label="Diese Woche">
-          <div v-for="(label, i) in labels" :key="i" class="day">
-            <span class="circle" :class="{ on: i < 6 || allDone }" />
-            <span>{{ label }}</span>
+          <div v-for="day in days" :key="day.key" class="day">
+            <span class="circle" :class="{ on: day.on }" />
+            <span>{{ day.label }}</span>
           </div>
         </div>
-        <p class="small-text">Längster Streak: {{ longestStreak }} Tage</p>
+        <p class="small-text">
+          Längster Streak: {{ longestStreak }} {{ longestStreak === 1 ? 'Tag' : 'Tage' }}
+        </p>
+        <RouterLink to="/settings" class="flame-link">Flamme anpassen</RouterLink>
       </section>
 
       <section class="card quote-card" aria-label="Zitat des Tages">
@@ -214,6 +226,20 @@ function showNextQuote() {
   margin: 0;
   font-size: 13px;
   font-weight: 600;
+}
+
+.flame-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.flame-link:focus-visible {
+  outline-color: #fff;
 }
 
 .quote-card {
