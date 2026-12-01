@@ -1,6 +1,10 @@
 name: JavaScript CI with npm
 
-on: [ push ]
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
 
 jobs:
   build:
@@ -10,7 +14,7 @@ jobs:
       - name: Use Node.js
         uses: actions/setup-node@v2
         with:
-          node-version: '20' # oder Ihre genutzte Node-Version (z.B. 16.13.1 aus den Folien)
+          node-version: '20'
       - name: Install dependencies
         run: npm ci
       - name: Run tests
