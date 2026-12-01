@@ -1,20 +1,17 @@
-name: CI for Spring Boot
+name: JavaScript CI with npm
 
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+on: [ push ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v2
-      - name: Set up JDK 21
-        uses: actions/setup-java@v2
+      - name: Use Node.js
+        uses: actions/setup-node@v2
         with:
-          distribution: 'adopt'
-          java-version: '21'
-      - name: Run Tests
-        run: ./gradlew test
+          node-version: '20' # oder Ihre genutzte Node-Version (z.B. 16.13.1 aus den Folien)
+      - name: Install dependencies
+        run: npm ci
+      - name: Run tests
+        run: npm run test:unit
