@@ -1,29 +1,53 @@
 import { computed, ref } from 'vue'
-import type { Priority, Task } from '@/types/task'
-import { isoDate } from '@/utils/date'
+import type { Priority, Task, TaskStatus } from '@/types/task'
 import { apiErrorMessage, deleteResource, getJson, sendJson } from '@/utils/api'
+import { isOverdue, sortTasks } from '@/utils/tasks'
+import { useToast } from './useToast'
+import { useToday } from './useToday'
+
+type BackendStatus = 'OPEN' | 'IN_PROGRESS' | 'DONE'
 
 interface TaskResponse {
   id: number
   title: string
   dueDate: string
   priority: Priority
-  done: boolean
+  status?: BackendStatus
+  /** Ältere Backends kennen nur done. */
+  done?: boolean
+}
+
+export interface TaskEdit {
+  title: string
+  dueDate: string
+  priority: Priority
+}
+
+const fromBackend: Record<BackendStatus, TaskStatus> = {
+  OPEN: 'open',
+  IN_PROGRESS: 'inProgress',
+  DONE: 'done',
+}
+
+const toBackend: Record<TaskStatus, BackendStatus> = {
+  open: 'OPEN',
+  inProgress: 'IN_PROGRESS',
+  done: 'DONE',
 }
 
 const tasks = ref<Task[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
+const { today } = useToday()
+const toast = useToast()
 
-const rank: Record<Priority, number> = { MUST_DO: 0, NORMAL: 1, OPTIONAL: 2 }
-
-function fromResponse(task: TaskResponse): Task {
+export function fromResponse(task: TaskResponse): Task {
   return {
     id: task.id,
     title: task.title,
     dueDate: task.dueDate,
     priority: task.priority,
-    status: task.done ? 'done' : 'open',
+    status: task.status ? fromBackend[task.status] : task.done ? 'done' : 'open',
   }
 }
 
@@ -32,8 +56,9 @@ function replaceTask(updated: Task) {
   if (index !== -1) tasks.value[index] = updated
 }
 
-async function loadTasks() {
-  loading.value = true
+// silent: im Hintergrund neu laden, ohne den Ladehinweis zu zeigen
+async function loadTasks(silent = false) {
+  if (!silent) loading.value = true
   error.value = null
   try {
     const response = await getJson<TaskResponse[]>('/api/tasks')
@@ -45,52 +70,73 @@ async function loadTasks() {
   }
 }
 
-// Nach Datum sortiert, bei gleichem Datum nach Priorität
-const sortedTasks = computed(() =>
-  [...tasks.value].sort(
-    (a, b) => a.dueDate.localeCompare(b.dueDate) || rank[a.priority] - rank[b.priority],
-  ),
-)
-const todayTasks = computed(() => sortedTasks.value.filter((t) => t.dueDate === isoDate(0)))
+const sortedTasks = computed(() => sortTasks(tasks.value))
+// Offene Aufgaben mit einem Datum vor heute. Sie dürfen nie aus dem Dashboard verschwinden.
+const overdueTasks = computed(() => sortedTasks.value.filter((t) => isOverdue(t, today.value)))
+const todayTasks = computed(() => sortedTasks.value.filter((t) => t.dueDate === today.value))
 const upcomingTasks = computed(() =>
-  sortedTasks.value.filter((t) => t.dueDate > isoDate(0) && t.status !== 'done'),
+  sortedTasks.value.filter((t) => t.dueDate > today.value && t.status !== 'done'),
 )
 
-async function addTask(title: string, dueDate: string, priority: Priority): Promise<boolean> {
-  error.value = null
+/** Gibt eine Fehlermeldung zurück, oder null bei Erfolg. Das Formular zeigt sie selbst an. */
+async function addTask(
+  title: string,
+  dueDate: string,
+  priority: Priority,
+  status: TaskStatus = 'open',
+): Promise<string | null> {
   try {
     const created = await sendJson<TaskResponse>('/api/tasks', 'POST', {
       title: title.trim(),
       dueDate,
       priority,
-      done: false,
+      status: toBackend[status],
     })
     tasks.value.push(fromResponse(created))
-    return true
+    return null
   } catch (cause) {
-    error.value = apiErrorMessage(cause)
-    return false
+    return apiErrorMessage(cause)
   }
 }
 
-async function updateTask(id: number, done: boolean, localStatus?: Task['status']): Promise<boolean> {
+/** Ändert Titel, Datum und Priorität. Gibt eine Fehlermeldung zurück, oder null bei Erfolg. */
+async function editTask(id: number, edit: TaskEdit): Promise<string | null> {
+  const task = tasks.value.find((t) => t.id === id)
+  if (!task) return 'Die Aufgabe existiert nicht mehr.'
+  try {
+    const updated = await sendJson<TaskResponse>(`/api/tasks/${id}`, 'PUT', {
+      title: edit.title.trim(),
+      dueDate: edit.dueDate,
+      priority: edit.priority,
+      status: toBackend[task.status],
+    })
+    replaceTask(fromResponse(updated))
+    return null
+  } catch (cause) {
+    return apiErrorMessage(cause)
+  }
+}
+
+// Optimistisch: der Status wechselt sofort, bei einem Fehler geht er zurück und eine Meldung erscheint.
+async function setStatus(id: number, status: TaskStatus): Promise<boolean> {
   const task = tasks.value.find((t) => t.id === id)
   if (!task) return false
 
-  error.value = null
+  const previous = task.status
+  task.status = status
   try {
-    const updated = await sendJson<TaskResponse>(`/api/tasks/${id}`, 'PUT', {
-      title: task.title,
-      dueDate: task.dueDate,
-      priority: task.priority,
-      done,
-    })
-    const mapped = fromResponse(updated)
-    if (localStatus) mapped.status = localStatus
-    replaceTask(mapped)
+    replaceTask(
+      fromResponse(
+        await sendJson<TaskResponse>(`/api/tasks/${id}/status`, 'PATCH', {
+          status: toBackend[status],
+        }),
+      ),
+    )
     return true
   } catch (cause) {
-    error.value = apiErrorMessage(cause)
+    const current = tasks.value.find((t) => t.id === id)
+    if (current) current.status = previous
+    toast.error(`„${task.title}“ konnte nicht gespeichert werden: ${apiErrorMessage(cause)}`)
     return false
   }
 }
@@ -98,35 +144,48 @@ async function updateTask(id: number, done: boolean, localStatus?: Task['status'
 function toggleTask(id: number): Promise<boolean> {
   const task = tasks.value.find((t) => t.id === id)
   if (!task) return Promise.resolve(false)
-  return updateTask(id, task.status !== 'done')
+  return setStatus(id, task.status === 'done' ? 'open' : 'done')
 }
 
-function moveTask(id: number, status: Task['status']): Promise<boolean> {
-  return updateTask(id, status === 'done', status)
+function moveTask(id: number, status: TaskStatus): Promise<boolean> {
+  return setStatus(id, status)
 }
 
+// Löscht sofort aus der Liste und bietet "Rückgängig" an. Rückgängig legt die Aufgabe neu an.
 async function removeTask(id: number): Promise<boolean> {
-  error.value = null
+  const index = tasks.value.findIndex((t) => t.id === id)
+  const task = tasks.value[index]
+  if (!task) return false
+
+  tasks.value = tasks.value.filter((t) => t.id !== id)
   try {
     await deleteResource(`/api/tasks/${id}`)
-    tasks.value = tasks.value.filter((task) => task.id !== id)
-    return true
   } catch (cause) {
-    error.value = apiErrorMessage(cause)
+    tasks.value.splice(index, 0, task)
+    toast.error(`„${task.title}“ konnte nicht gelöscht werden: ${apiErrorMessage(cause)}`)
     return false
   }
+
+  toast.undoable(`„${task.title}“ gelöscht.`, () => {
+    void addTask(task.title, task.dueDate, task.priority, task.status).then((message) => {
+      if (message) toast.error(`Wiederherstellen fehlgeschlagen: ${message}`)
+    })
+  })
+  return true
 }
 
 export function useTasks() {
   return {
     tasks,
     sortedTasks,
+    overdueTasks,
     todayTasks,
     upcomingTasks,
     loading,
     error,
     loadTasks,
     addTask,
+    editTask,
     toggleTask,
     moveTask,
     removeTask,

@@ -4,27 +4,41 @@ import { useTasks } from '@/composables/useTasks'
 import type { Priority } from '@/types/task'
 import { isoDate } from '@/utils/date'
 
-const props = defineProps<{ autofocus?: boolean }>()
+const props = defineProps<{ autofocus?: boolean; defaultDate?: string }>()
 const emit = defineEmits<{ added: [] }>()
 const { addTask } = useTasks()
 
 const title = ref('')
-const dueDate = ref(isoDate(1))
+// Standard ist morgen, ein Dashboard kann mit defaultDate "heute" vorgeben.
+const dueDate = ref(props.defaultDate ?? isoDate(1))
 const priority = ref<Priority>('NORMAL')
 const error = ref(false)
+const apiError = ref<string | null>(null)
+const saving = ref(false)
 const titleInput = ref<HTMLInputElement | null>(null)
 
 onMounted(() => {
   if (props.autofocus) titleInput.value?.focus()
 })
 
+function clearErrors() {
+  error.value = false
+  apiError.value = null
+}
+
 async function submit() {
   if (!title.value.trim()) {
     error.value = true
     return
   }
-  const added = await addTask(title.value, dueDate.value, priority.value)
-  if (!added) return
+  if (!dueDate.value) {
+    apiError.value = 'Das Fälligkeitsdatum fehlt.'
+    return
+  }
+  saving.value = true
+  apiError.value = await addTask(title.value, dueDate.value, priority.value)
+  saving.value = false
+  if (apiError.value) return
   title.value = ''
   emit('added')
 }
@@ -42,7 +56,7 @@ async function submit() {
         placeholder="Was steht an?"
         :aria-invalid="error"
         :class="{ invalid: error }"
-        @input="error = false"
+        @input="clearErrors"
       />
     </div>
     <div class="field">
@@ -52,13 +66,14 @@ async function submit() {
     <div class="field">
       <label for="task-prio">Priorität</label>
       <select id="task-prio" v-model="priority">
-        <option value="MUST_DO">Must-Do</option>
+        <option value="MUST_DO">Muss</option>
         <option value="NORMAL">Normal</option>
         <option value="OPTIONAL">Optional</option>
       </select>
     </div>
     <p v-if="error" role="alert" class="error">Der Titel darf nicht leer sein.</p>
-    <button type="submit" class="submit">Aufgabe hinzufügen</button>
+    <p v-if="apiError" role="alert" class="error">{{ apiError }}</p>
+    <button type="submit" class="submit" :disabled="saving">Aufgabe hinzufügen</button>
   </form>
 </template>
 
@@ -117,5 +132,10 @@ input.invalid {
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.submit:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 </style>

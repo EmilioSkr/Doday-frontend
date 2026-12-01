@@ -8,19 +8,28 @@ const { addHabit } = useHabits()
 
 const name = ref('')
 const error = ref(false)
+const apiError = ref<string | null>(null)
+const saving = ref(false)
 const nameInput = ref<HTMLInputElement | null>(null)
 
 onMounted(() => {
   if (props.autofocus) nameInput.value?.focus()
 })
 
+function clearErrors() {
+  error.value = false
+  apiError.value = null
+}
+
 async function submit() {
   if (!name.value.trim()) {
     error.value = true
     return
   }
-  const added = await addHabit(name.value)
-  if (!added) return
+  saving.value = true
+  apiError.value = await addHabit(name.value)
+  saving.value = false
+  if (apiError.value) return
   name.value = ''
   emit('added')
 }
@@ -38,11 +47,12 @@ async function submit() {
         placeholder="z. B. 10 Minuten dehnen"
         :aria-invalid="error"
         :class="{ invalid: error }"
-        @input="error = false"
+        @input="clearErrors"
       />
     </div>
     <p v-if="error" role="alert" class="error">Der Name darf nicht leer sein.</p>
-    <button type="submit" class="submit">Gewohnheit hinzufügen</button>
+    <p v-if="apiError" role="alert" class="error">{{ apiError }}</p>
+    <button type="submit" class="submit" :disabled="saving">Gewohnheit hinzufügen</button>
   </form>
 </template>
 
@@ -100,5 +110,10 @@ input.invalid {
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.submit:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 </style>

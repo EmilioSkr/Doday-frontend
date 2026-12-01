@@ -5,14 +5,18 @@ import AddHabitForm from '@/components/AddHabitForm.vue'
 import AddTaskForm from '@/components/AddTaskForm.vue'
 import DropdownButton from '@/components/DropdownButton.vue'
 import HabitList from '@/components/HabitList.vue'
+import LoadingNotice from '@/components/LoadingNotice.vue'
 import TaskList from '@/components/TaskList.vue'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { useHabits } from '@/composables/useHabits'
 import { useTasks } from '@/composables/useTasks'
+import { useToday } from '@/composables/useToday'
 import { quotes } from '@/data/quotes'
 import { lastSevenDayLabels, todayLong, weekdayShort } from '@/utils/date'
 import { pickQuote } from '@/utils/quotes'
 
 const {
+  overdueTasks,
   todayTasks,
   upcomingTasks,
   loading: tasksLoading,
@@ -36,8 +40,15 @@ const {
   toggleHabit,
 } = useHabits()
 
+const { today } = useToday()
+
 onMounted(() => {
   void Promise.all([loadTasks(), loadHabits()])
+})
+
+// Neu laden, wenn der Tab wieder sichtbar wird oder der Tag wechselt (ohne Ladehinweis).
+useAutoRefresh(async () => {
+  await Promise.all([loadTasks(true), loadHabits(true)])
 })
 
 // Die sieben Kreise kommen vom Backend. Solange nichts geladen ist, zeigen sie leere Tage.
@@ -61,8 +72,8 @@ function showNextQuote() {
   <section class="view">
     <p v-if="tasksError" role="alert" class="api-error">Aufgaben: {{ tasksError }}</p>
     <p v-if="habitsError" role="alert" class="api-error">Gewohnheiten: {{ habitsError }}</p>
-    <p v-if="streakError" role="alert" class="api-error">Streak: {{ streakError }}</p>
-    <p v-if="tasksLoading || habitsLoading" role="status">Daten werden geladen …</p>
+    <p v-if="streakError" role="alert" class="api-error">Serie: {{ streakError }}</p>
+    <LoadingNotice :loading="tasksLoading || habitsLoading" text="Daten werden geladen …" />
     <header>
       <p class="eyebrow">{{ todayLong() }}</p>
       <h1>Dein Tag im Überblick</h1>
@@ -75,14 +86,17 @@ function showNextQuote() {
           <span class="streak-number">{{ streak }}</span>
           {{ streak === 1 ? 'Tag' : 'Tage' }} in Folge
         </p>
-        <div class="days" aria-label="Diese Woche">
-          <div v-for="day in days" :key="day.key" class="day">
-            <span class="circle" :class="{ on: day.on }" />
-            <span>{{ day.label }}</span>
-          </div>
-        </div>
+        <ul class="days" aria-label="Die letzten sieben Tage">
+          <li v-for="day in days" :key="day.key" class="day">
+            <span class="circle" :class="{ on: day.on }" aria-hidden="true" />
+            <span aria-hidden="true">{{ day.label }}</span>
+            <span class="sr-only"
+              >{{ day.label }}: {{ day.on ? 'Flamme erreicht' : 'keine Flamme' }}</span
+            >
+          </li>
+        </ul>
         <p class="small-text">
-          Längster Streak: {{ longestStreak }} {{ longestStreak === 1 ? 'Tag' : 'Tage' }}
+          Längste Serie: {{ longestStreak }} {{ longestStreak === 1 ? 'Tag' : 'Tage' }}
         </p>
         <RouterLink to="/settings" class="flame-link">Flamme anpassen</RouterLink>
       </section>
@@ -105,12 +119,22 @@ function showNextQuote() {
       </section>
     </div>
 
+    <section v-if="overdueTasks.length > 0" class="card overdue" aria-labelledby="overdue-title">
+      <div class="card-head">
+        <h2 id="overdue-title">
+          Überfällig <span class="overdue-count">{{ overdueTasks.length }}</span>
+        </h2>
+        <p class="overdue-hint">Diese Aufgaben waren schon fällig und sind noch nicht erledigt.</p>
+      </div>
+      <TaskList :tasks="overdueTasks" show-due @toggle="toggleTask" />
+    </section>
+
     <div class="grid">
       <section class="card">
         <div class="card-head">
           <h2>Aufgaben für heute</h2>
           <DropdownButton label="Aufgabe" v-slot="{ close }">
-            <AddTaskForm autofocus @added="close" />
+            <AddTaskForm autofocus :default-date="today" @added="close" />
           </DropdownButton>
         </div>
         <TaskList
@@ -198,6 +222,9 @@ function showNextQuote() {
 .days {
   display: flex;
   gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .day {
@@ -276,6 +303,33 @@ function showNextQuote() {
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.overdue {
+  border: 2px solid #b42318;
+  background: #fff6f5;
+}
+
+.overdue h2 {
+  color: #8a1c12;
+}
+
+.overdue-count {
+  display: inline-block;
+  min-width: 24px;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #b42318;
+  color: #fff;
+  font-size: 13px;
+  text-align: center;
+}
+
+.overdue-hint {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-soft);
 }
 
 .card-label {

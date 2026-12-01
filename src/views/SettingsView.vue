@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import LoadingNotice from '@/components/LoadingNotice.vue'
 import { useSettings } from '@/composables/useSettings'
 
 const { settings, loading, error, loadSettings, saveRequiredHabits } = useSettings()
@@ -29,7 +30,7 @@ async function commit() {
 <template>
   <section class="view">
     <p v-if="error" role="alert" class="api-error">{{ error }}</p>
-    <p v-if="loading" role="status">Einstellungen werden geladen …</p>
+    <LoadingNotice :loading="loading" text="Einstellungen werden geladen …" />
 
     <header>
       <p class="eyebrow">Anpassen</p>
@@ -77,7 +78,8 @@ async function commit() {
         </p>
 
         <p class="note">
-          Die Einstellung gilt auch für vergangene Tage, dein Streak wird damit neu berechnet.
+          Die Einstellung gilt ab heute. Vergangene Tage werden weiter nach dem Wert bewertet, der
+          an dem Tag galt, deine Serie bleibt also stabil.
         </p>
 
         <p v-if="saved" role="status" class="saved">Gespeichert.</p>

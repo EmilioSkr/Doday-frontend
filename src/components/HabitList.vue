@@ -2,9 +2,21 @@
 import type { Habit } from '@/types/habit'
 import HabitItem from './HabitItem.vue'
 
-defineProps<{ habits: Habit[] }>()
+withDefaults(
+  defineProps<{
+    habits: Habit[]
+    editable?: boolean
+    removable?: boolean
+    emptyText?: string
+  }>(),
+  {
+    editable: false,
+    removable: false,
+    emptyText: 'Keine Gewohnheiten in dieser Ansicht.',
+  },
+)
 
-const emit = defineEmits<{ toggle: [id: number] }>()
+const emit = defineEmits<{ toggle: [id: number]; remove: [id: number] }>()
 </script>
 
 <template>
@@ -13,10 +25,13 @@ const emit = defineEmits<{ toggle: [id: number] }>()
       v-for="habit in habits"
       :key="habit.id"
       :habit="habit"
+      :editable="editable"
+      :removable="removable"
       @toggle="emit('toggle', $event)"
+      @remove="emit('remove', $event)"
     />
   </ul>
-  <p v-else class="empty">Keine Gewohnheiten in dieser Ansicht.</p>
+  <p v-else class="empty">{{ emptyText }}</p>
 </template>
 
 <style scoped>

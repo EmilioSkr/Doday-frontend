@@ -7,12 +7,14 @@ withDefaults(
     tasks: Task[]
     showDue?: boolean
     removable?: boolean
+    editable?: boolean
     showWorkAction?: boolean
     emptyText?: string
   }>(),
   {
     showDue: false,
     removable: false,
+    editable: false,
     showWorkAction: false,
     emptyText: 'Keine Aufgaben in dieser Ansicht.',
   },
@@ -23,10 +25,6 @@ const emit = defineEmits<{
   remove: [id: number]
   move: [id: number, status: TaskStatus]
 }>()
-
-function moveTask(id: number, status: TaskStatus) {
-  emit('move', id, status)
-}
 </script>
 
 <template>
@@ -37,10 +35,11 @@ function moveTask(id: number, status: TaskStatus) {
       :task="task"
       :show-due="showDue"
       :removable="removable"
+      :editable="editable"
       :show-work-action="showWorkAction"
-      @toggle="$emit('toggle', $event)"
-      @remove="$emit('remove', $event)"
-      @move="moveTask"
+      @toggle="emit('toggle', $event)"
+      @remove="emit('remove', $event)"
+      @move="(id, status) => emit('move', id, status)"
     />
   </ul>
   <p v-else class="empty">{{ emptyText }}</p>

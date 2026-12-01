@@ -1,5 +1,30 @@
 const backendBaseUrl = import.meta.env.VITE_BACKEND_BASE_URL?.replace(/\/+$/, '')
 
+/**
+ * Liest die Meldung aus der Fehlerantwort des Backends ({ status, detail, errors }).
+ * Rohen Text oder HTML zeigen wir nie an, dann gibt es nur eine kurze Standardmeldung.
+ */
+export function errorMessageFromBody(body: string, status: number): string {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (typeof parsed === 'object' && parsed !== null) {
+      const record = parsed as { detail?: unknown; errors?: unknown }
+      if (typeof record.errors === 'object' && record.errors !== null) {
+        const fieldMessages = Object.values(record.errors).filter(
+          (value): value is string => typeof value === 'string',
+        )
+        if (fieldMessages.length > 0) return fieldMessages.join(' ')
+      }
+      if (typeof record.detail === 'string' && record.detail) return record.detail
+    }
+  } catch {
+    // Die Antwort ist kein JSON, es gilt die Standardmeldung.
+  }
+  return status >= 500
+    ? `Der Server hat einen Fehler gemeldet (${status}). Bitte versuche es später noch einmal.`
+    : `Die Anfrage wurde abgelehnt (${status}).`
+}
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
   if (!backendBaseUrl) {
     throw new Error('VITE_BACKEND_BASE_URL ist nicht gesetzt.')
@@ -16,22 +41,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   }
 
   if (!response.ok) {
-    const body = await response.text()
-    let message = body || `Backend-Fehler (${response.status})`
-
-    if (body) {
-      try {
-        const parsed: unknown = JSON.parse(body)
-        if (typeof parsed === 'object' && parsed !== null && 'detail' in parsed) {
-          const detail = parsed.detail
-          if (typeof detail === 'string') message = detail
-        }
-      } catch {
-        // Die Antwort ist kein JSON und wird als Text angezeigt.
-      }
-    }
-
-    throw new Error(message)
+    throw new Error(errorMessageFromBody(await response.text(), response.status))
   }
 
   return response
@@ -42,7 +52,11 @@ export async function getJson<T>(path: string): Promise<T> {
   return (await response.json()) as T
 }
 
-export async function sendJson<T>(path: string, method: 'POST' | 'PUT', body: unknown): Promise<T> {
+export async function sendJson<T>(
+  path: string,
+  method: 'POST' | 'PUT' | 'PATCH',
+  body: unknown,
+): Promise<T> {
   const response = await request(path, {
     method,
     headers: { 'Content-Type': 'application/json' },

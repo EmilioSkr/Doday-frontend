@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import TaskList from './TaskList.vue'
 import type { Task, TaskStatus } from '@/types/task'
 
-// Board wie bei Jira: eine Spalte pro Status
+// Eine Spalte pro Status. Verschoben wird über den Knopf an der Aufgabe, nicht per Ziehen.
 const props = defineProps<{ tasks: Task[] }>()
 
 const emit = defineEmits<{
@@ -32,10 +32,6 @@ const columns = computed(() => [
     empty: 'Noch nichts erledigt.',
   },
 ])
-
-function moveTask(id: number, status: TaskStatus) {
-  emit('move', id, status)
-}
 </script>
 
 <template>
@@ -48,11 +44,12 @@ function moveTask(id: number, status: TaskStatus) {
         :tasks="column.tasks"
         show-due
         removable
+        editable
         :show-work-action="column.key !== 'done'"
         :empty-text="column.empty"
-        @toggle="$emit('toggle', $event)"
-        @remove="$emit('remove', $event)"
-        @move="moveTask"
+        @toggle="emit('toggle', $event)"
+        @remove="emit('remove', $event)"
+        @move="(id, status) => emit('move', id, status)"
       />
     </section>
   </div>

@@ -1,33 +1,30 @@
 import { computed, ref } from 'vue'
 import type { Habit } from '@/types/habit'
-import { apiErrorMessage, getJson, sendJson } from '@/utils/api'
+import { apiErrorMessage, deleteResource, getJson, sendJson } from '@/utils/api'
 import { useStreak } from './useStreak'
-
-interface HabitResponse {
-  id: number
-  name: string
-  done: boolean
-}
+import { useToast } from './useToast'
 
 const habits = ref<Habit[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
+const toast = useToast()
 
-// Streak, längster Streak und die sieben Tage kommen vom Backend (GET /api/streak).
+// Serie, längste Serie und die sieben Tage kommen vom Backend (GET /api/streak).
 const { streak: streakData, error: streakError, loadStreak } = useStreak()
 
-async function loadHabits() {
-  loading.value = true
+// silent: im Hintergrund neu laden, ohne den Ladehinweis zu zeigen
+async function loadHabits(silent = false) {
+  if (!silent) loading.value = true
   error.value = null
   try {
-    habits.value = await getJson<HabitResponse[]>('/api/habits')
+    habits.value = await getJson<Habit[]>('/api/habits')
   } catch (cause) {
     error.value = apiErrorMessage(cause)
   } finally {
     loading.value = false
   }
   // Nach den Gewohnheiten laden: Das Backend führt beim Abruf den Tageswechsel aus.
-  await loadStreak()
+  await loadStreak(true)
 }
 
 const total = computed(() => habits.value.length)
@@ -60,39 +57,78 @@ const hint = computed(() => {
   return `Noch ${missing} ${plural(missing)} bis zur nächsten Flamme.`
 })
 
-async function addHabit(name: string): Promise<boolean> {
-  error.value = null
+/** Gibt eine Fehlermeldung zurück, oder null bei Erfolg. Das Formular zeigt sie selbst an. */
+async function addHabit(name: string, done = false): Promise<string | null> {
   try {
-    const created = await sendJson<HabitResponse>('/api/habits', 'POST', {
-      name: name.trim(),
-      done: false,
-    })
+    const created = await sendJson<Habit>('/api/habits', 'POST', { name: name.trim(), done })
     habits.value.push(created)
   } catch (cause) {
-    error.value = apiErrorMessage(cause)
-    return false
+    return apiErrorMessage(cause)
   }
-  await loadStreak()
-  return true
+  await loadStreak(true)
+  return null
 }
 
+/** Benennt eine Gewohnheit um. Gibt eine Fehlermeldung zurück, oder null bei Erfolg. */
+async function renameHabit(id: number, name: string): Promise<string | null> {
+  const habit = habits.value.find((h) => h.id === id)
+  if (!habit) return 'Die Gewohnheit existiert nicht mehr.'
+  try {
+    const updated = await sendJson<Habit>(`/api/habits/${id}`, 'PUT', {
+      name: name.trim(),
+      done: habit.done,
+    })
+    const index = habits.value.findIndex((item) => item.id === id)
+    if (index !== -1) habits.value[index] = updated
+    return null
+  } catch (cause) {
+    return apiErrorMessage(cause)
+  }
+}
+
+// Optimistisch: das Häkchen wechselt sofort, bei einem Fehler geht es zurück und eine Meldung erscheint.
+// Das Backend bekommt den neuen Wert fest vorgegeben (PATCH), kein Umschalten.
 async function toggleHabit(id: number): Promise<boolean> {
   const habit = habits.value.find((h) => h.id === id)
   if (!habit) return false
 
-  error.value = null
+  const previous = habit.done
+  habit.done = !previous
   try {
-    const updated = await sendJson<HabitResponse>(`/api/habits/${id}`, 'PUT', {
-      name: habit.name,
-      done: !habit.done,
-    })
+    const updated = await sendJson<Habit>(`/api/habits/${id}/done`, 'PATCH', { done: !previous })
     const index = habits.value.findIndex((item) => item.id === id)
     if (index !== -1) habits.value[index] = updated
   } catch (cause) {
-    error.value = apiErrorMessage(cause)
+    const current = habits.value.find((h) => h.id === id)
+    if (current) current.done = previous
+    toast.error(`„${habit.name}“ konnte nicht gespeichert werden: ${apiErrorMessage(cause)}`)
     return false
   }
-  await loadStreak()
+  await loadStreak(true)
+  return true
+}
+
+// Löscht sofort aus der Liste und bietet "Rückgängig" an. Rückgängig legt die Gewohnheit neu an.
+async function removeHabit(id: number): Promise<boolean> {
+  const index = habits.value.findIndex((h) => h.id === id)
+  const habit = habits.value[index]
+  if (!habit) return false
+
+  habits.value = habits.value.filter((h) => h.id !== id)
+  try {
+    await deleteResource(`/api/habits/${id}`)
+  } catch (cause) {
+    habits.value.splice(index, 0, habit)
+    toast.error(`„${habit.name}“ konnte nicht gelöscht werden: ${apiErrorMessage(cause)}`)
+    return false
+  }
+  await loadStreak(true)
+
+  toast.undoable(`„${habit.name}“ gelöscht.`, () => {
+    void addHabit(habit.name, habit.done).then((message) => {
+      if (message) toast.error(`Wiederherstellen fehlgeschlagen: ${message}`)
+    })
+  })
   return true
 }
 
@@ -113,6 +149,8 @@ export function useHabits() {
     week,
     hint,
     addHabit,
+    renameHabit,
     toggleHabit,
+    removeHabit,
   }
 }

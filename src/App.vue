@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { RouterLink, RouterView } from 'vue-router'
+import ToastHost from '@/components/ToastHost.vue'
 </script>
 
 <template>
@@ -19,18 +20,23 @@ import { RouterLink, RouterView } from 'vue-router'
     <main class="content">
       <RouterView />
     </main>
+
+    <ToastHost />
   </div>
 </template>
 
 <style scoped>
 .app {
   display: flex;
-  flex-wrap: wrap;
   min-height: 100vh;
 }
 
 .sidebar {
-  flex: 1 1 248px;
+  flex: 0 0 248px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  align-self: flex-start;
   padding: 24px 16px;
   background: var(--ink);
   color: #e7edf2;
@@ -40,19 +46,9 @@ import { RouterLink, RouterView } from 'vue-router'
 }
 
 .content {
-  flex: 999 1 560px;
+  flex: 1 1 auto;
   min-width: 0;
   padding: 28px 24px 40px;
-}
-
-@media (min-width: 900px) {
-  .sidebar {
-    flex: 0 0 248px;
-    position: sticky;
-    top: 0;
-    height: 100vh;
-    align-self: flex-start;
-  }
 }
 
 .brand {
@@ -92,5 +88,47 @@ import { RouterLink, RouterView } from 'vue-router'
 .nav-link.router-link-exact-active {
   background: var(--bg);
   color: var(--ink);
+}
+
+/* Handy: feste Tab-Leiste unten statt hohem Block über dem Inhalt */
+@media (max-width: 899px) {
+  .app {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 50;
+    flex: none;
+    height: auto;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    gap: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  .brand {
+    display: none;
+  }
+
+  .nav-links {
+    flex-direction: row;
+    gap: 2px;
+  }
+
+  .nav-link {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 0 4px;
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .content {
+    padding: 20px 16px calc(88px + env(safe-area-inset-bottom));
+  }
 }
 </style>

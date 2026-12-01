@@ -6,8 +6,8 @@ const streak = ref<Streak | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 
-async function loadStreak() {
-  loading.value = true
+async function loadStreak(silent = false) {
+  if (!silent) loading.value = true
   error.value = null
   try {
     streak.value = await getJson<Streak>('/api/streak')

@@ -2,8 +2,10 @@
 import { computed, onMounted, ref } from 'vue'
 import AddTaskForm from '@/components/AddTaskForm.vue'
 import DropdownButton from '@/components/DropdownButton.vue'
+import LoadingNotice from '@/components/LoadingNotice.vue'
 import TaskBoard from '@/components/TaskBoard.vue'
 import TaskList from '@/components/TaskList.vue'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { useTasks } from '@/composables/useTasks'
 
 type Filter = 'all' | 'open' | 'done'
@@ -15,8 +17,15 @@ const filters: { value: Filter; label: string }[] = [
   { value: 'done', label: 'Erledigt' },
 ]
 
-const { sortedTasks, loading, error: apiError, loadTasks, toggleTask, moveTask, removeTask } =
-  useTasks()
+const {
+  sortedTasks,
+  loading,
+  error: apiError,
+  loadTasks,
+  toggleTask,
+  moveTask,
+  removeTask,
+} = useTasks()
 const filter = ref<Filter>('all')
 const layout = ref<Layout>('list')
 
@@ -32,37 +41,20 @@ onMounted(() => {
   void loadTasks()
 })
 
-// Steuerung für das Dropdown-Formular
-const isAddFormOpen = ref(false)
-const closeForm = () => {
-  isAddFormOpen.value = false
-}
+useAutoRefresh(() => loadTasks(true))
 </script>
 
 <template>
   <section class="view">
     <p v-if="apiError" role="alert" class="api-error">{{ apiError }}</p>
-    <p v-if="loading" role="status">Aufgaben werden geladen …</p>
+    <LoadingNotice :loading="loading" text="Aufgaben werden geladen …" />
     <header class="page-head">
       <div>
         <p class="eyebrow">Tagesplanung</p>
         <h1>Aufgaben</h1>
       </div>
-      <DropdownButton
-        label="Aufgabe hinzufügen"
-        :open="isAddFormOpen"
-        @toggle="isAddFormOpen = !isAddFormOpen"
-        v-slot="{ close }"
-      >
-        <AddTaskForm
-          autofocus
-          @added="
-            () => {
-              close?.()
-              closeForm()
-            }
-          "
-        />
+      <DropdownButton label="Aufgabe hinzufügen" v-slot="{ close }">
+        <AddTaskForm autofocus @added="close" />
       </DropdownButton>
     </header>
 
@@ -120,6 +112,7 @@ const closeForm = () => {
         :tasks="visibleTasks"
         show-due
         removable
+        editable
         empty-text="Keine Aufgaben in dieser Ansicht."
         @toggle="toggleTask"
         @remove="removeTask"
