@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHashHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
 
 declare module 'vue-router' {
@@ -8,7 +8,9 @@ declare module 'vue-router' {
 }
 
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  // Hash-Modus (/#/tasks): Der Server bekommt nur "/" zu sehen, daher gibt es beim Neuladen
+  // auf der statischen Render-Seite kein "Not Found" mehr.
+  history: createWebHashHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: '/',
