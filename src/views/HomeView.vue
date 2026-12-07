@@ -11,10 +11,8 @@ import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { useHabits } from '@/composables/useHabits'
 import { useTasks } from '@/composables/useTasks'
 import { useToday } from '@/composables/useToday'
-import { quotes, type Quote } from '@/data/quotes'
 import { apiErrorMessage, getJson } from '@/utils/api'
 import { lastSevenDayLabels, todayLong, weekdayShort } from '@/utils/date'
-import { pickQuote } from '@/utils/quotes'
 
 const {
   overdueTasks,
@@ -59,28 +57,32 @@ const days = computed(() =>
     ? week.value.map((d) => ({ key: d.date, label: weekdayShort(d.date), on: d.flame }))
     : fallbackLabels.map((label, i) => ({ key: String(i), label, on: false })),
 )
-// Startzitat: lokal nach Tageszahl. "Neues Zitat" holt über das Backend ein Zitat von ZenQuotes.
-const quoteOffset = ref(0)
-const apiQuote = ref<Quote | null>(null)
-const quoteLoading = ref(false)
-const quote = computed<Quote>(
-  () => apiQuote.value ?? pickQuote(quotes, Math.floor(Date.now() / 86_400_000), quoteOffset.value),
-)
+// Das Zitat kommt immer vom Backend (ZenQuotes): beim Laden der Seite und bei "Neues Zitat".
+interface Quote {
+  text: string
+  author: string
+}
 
-async function showNextQuote() {
+const quote = ref<Quote | null>(null)
+const quoteLoading = ref(false)
+const quoteError = ref('')
+
+async function loadQuote() {
   if (quoteLoading.value) return
   quoteLoading.value = true
+  quoteError.value = ''
   try {
-    apiQuote.value = await getJson<Quote>('/api/quotes/random')
+    quote.value = await getJson<Quote>('/api/quotes/random')
   } catch (error) {
-    // Dienst nicht erreichbar: weiter mit den eingebauten Zitaten.
-    console.warn(apiErrorMessage(error))
-    apiQuote.value = null
-    quoteOffset.value += 1
+    quoteError.value = apiErrorMessage(error)
   } finally {
     quoteLoading.value = false
   }
 }
+
+onMounted(() => {
+  void loadQuote()
+})
 </script>
 
 <template>
@@ -106,7 +108,7 @@ async function showNextQuote() {
             <span class="circle" :class="{ on: day.on }" aria-hidden="true" />
             <span aria-hidden="true">{{ day.label }}</span>
             <span class="sr-only"
-              >{{ day.label }}: {{ day.on ? 'Flamme erreicht' : 'keine Flamme' }}</span
+            >{{ day.label }}: {{ day.on ? 'Flamme erreicht' : 'keine Flamme' }}</span
             >
           </li>
         </ul>
@@ -118,11 +120,18 @@ async function showNextQuote() {
 
       <section class="card quote-card" aria-label="Zitat des Tages">
         <blockquote aria-live="polite">
-          <p>„{{ quote.text }}“</p>
-          <cite v-if="quote.author">— {{ quote.author }}</cite>
+          <p v-if="quote">„{{ quote.text }}“</p>
+          <p v-else-if="quoteError" role="alert">Zitat konnte nicht geladen werden.</p>
+          <p v-else>Zitat wird geladen …</p>
+          <cite v-if="quote?.author">— {{ quote.author }}</cite>
         </blockquote>
-        <button class="quote-button" type="button" :disabled="quoteLoading" @click="showNextQuote">
-          {{ quoteLoading ? 'Lädt …' : 'Neues Zitat' }}
+        <button
+          class="quote-button"
+          type="button"
+          :disabled="quoteLoading"
+          @click="loadQuote"
+        >
+          {{ quoteLoading ? 'Lädt …' : quoteError ? 'Erneut versuchen' : 'Neues Zitat' }}
         </button>
         <p class="quote-credit">
           Zitate von
