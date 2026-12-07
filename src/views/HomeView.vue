@@ -11,7 +11,8 @@ import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { useHabits } from '@/composables/useHabits'
 import { useTasks } from '@/composables/useTasks'
 import { useToday } from '@/composables/useToday'
-import { quotes } from '@/data/quotes'
+import { quotes, type Quote } from '@/data/quotes'
+import { apiErrorMessage, getJson } from '@/utils/api'
 import { lastSevenDayLabels, todayLong, weekdayShort } from '@/utils/date'
 import { pickQuote } from '@/utils/quotes'
 
@@ -58,13 +59,27 @@ const days = computed(() =>
     ? week.value.map((d) => ({ key: d.date, label: weekdayShort(d.date), on: d.flame }))
     : fallbackLabels.map((label, i) => ({ key: String(i), label, on: false })),
 )
+// Startzitat: lokal nach Tageszahl. "Neues Zitat" holt über das Backend ein Zitat von ZenQuotes.
 const quoteOffset = ref(0)
-const quote = computed(() =>
-  pickQuote(quotes, Math.floor(Date.now() / 86_400_000), quoteOffset.value),
+const apiQuote = ref<Quote | null>(null)
+const quoteLoading = ref(false)
+const quote = computed<Quote>(
+  () => apiQuote.value ?? pickQuote(quotes, Math.floor(Date.now() / 86_400_000), quoteOffset.value),
 )
 
-function showNextQuote() {
-  quoteOffset.value += 1
+async function showNextQuote() {
+  if (quoteLoading.value) return
+  quoteLoading.value = true
+  try {
+    apiQuote.value = await getJson<Quote>('/api/quotes/random')
+  } catch (error) {
+    // Dienst nicht erreichbar: weiter mit den eingebauten Zitaten.
+    console.warn(apiErrorMessage(error))
+    apiQuote.value = null
+    quoteOffset.value += 1
+  } finally {
+    quoteLoading.value = false
+  }
 }
 </script>
 
@@ -106,7 +121,13 @@ function showNextQuote() {
           <p>„{{ quote.text }}“</p>
           <cite v-if="quote.author">— {{ quote.author }}</cite>
         </blockquote>
-        <button class="quote-button" type="button" @click="showNextQuote">Neues Zitat</button>
+        <button class="quote-button" type="button" :disabled="quoteLoading" @click="showNextQuote">
+          {{ quoteLoading ? 'Lädt …' : 'Neues Zitat' }}
+        </button>
+        <p class="quote-credit">
+          Zitate von
+          <a href="https://zenquotes.io/" target="_blank" rel="noopener noreferrer">ZenQuotes</a>
+        </p>
       </section>
 
       <section class="card">
@@ -303,6 +324,21 @@ function showNextQuote() {
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.quote-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.quote-credit {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.quote-credit a {
+  color: inherit;
 }
 
 .overdue {
